@@ -1,0 +1,91 @@
+module HaskLab.Engine (isEven, divisors, properDivisors, aliquotSum, classifyNumber, primes, isPrime,primeFactors,toDigitsBase,isPalindromeBase,fibonacci   ) where
+
+data NumberClass = Deficient | Perfect | Abundant deriving (Show, Eq)
+
+isEven :: Integer -> String
+isEven n =
+    if n `mod` 2 == 1
+        then "nieparzysta"
+        else "parzysta"
+
+
+divisors :: Integer -> [Integer]
+divisors input = filter ( \x -> input `mod` x == 0 ) [1 .. input]
+
+properDivisors :: Integer -> [Integer]
+properDivisors input = filter (\x -> x /= input) (divisors input)
+    
+        
+aliquotSum :: Integer -> Integer
+aliquotSum input =  sum (properDivisors input)
+
+classifyNumber :: Integer -> NumberClass
+classifyNumber input 
+    | input > suma = Deficient
+    | input < suma = Abundant
+    | otherwise = Perfect
+    where
+        suma = aliquotSum input
+        
+    
+
+-- Wydajny, nieskończony strumień liczb pierwszych w czystym Prelude
+primes :: [Integer]
+primes = 2 : 3 : filter isPrimeByStream [5, 7 ..]
+  where
+    isPrimeByStream n =
+        all (\p -> n `mod` p /= 0) (takeWhile (\p -> p * p <= n) primes)
+
+-- Przykład: pierwsze 10 liczb pierwszych
+-- take 10 primes ==> [2,3,5,7,11,13,17,19,23,29]
+
+
+isPrime :: Integer -> Bool
+isPrime n
+    | n < 2                    = False
+    | n == 2 || n == 3         = True
+    | even n || n `mod` 3 == 0 = False
+    | otherwise                = go 5
+  where
+    go d
+        | d * d > n                              = True
+        | n `mod` d == 0 || n `mod` (d + 2) == 0 = False
+        | otherwise                              = go (d + 6)
+
+
+-- Rozkład liczby n na listę par (czynnik pierwszy, wykładnik)
+primeFactors :: Integer -> [(Integer, Int)]
+primeFactors n
+    | n < 2     = []
+    | otherwise = go n primes
+  where
+    go 1 _ = []
+    go m (p:restPs) 
+        | p * p > m      = [(m, 1)]
+        | m `mod` p == 0 = let (e, m') = stripFactor m p 0
+                           in (p, e) : go m' restPs
+        | otherwise      = go m restPs
+    go _ [] = []
+
+    stripFactor m p acc
+        | m `mod` p == 0 = stripFactor (m `div` p) p (acc + 1)
+        | otherwise      = (acc, m)
+
+
+-- Rozkład liczby n >= 0 na listę cyfr w systemie o podstawie b (od najbardziej znaczącej)
+toDigitsBase :: Integer -> Integer -> [Integer]
+toDigitsBase b n
+    | b < 2     = error "Podstawa systemu musi wynosic co najmniej 2"
+    | n == 0    = [0]
+    | otherwise = reverse (go n)
+  where
+    go 0 = []
+    go m = let (q, r) = m `divMod` b in r : go q
+
+-- Czy liczba jest palindromem w systemie o podstawie b?
+isPalindromeBase :: Integer -> Integer -> Bool
+isPalindromeBase b n = let ds = toDigitsBase b n in ds == reverse ds
+
+
+fibonacci :: [Integer]
+fibonacci = 1 : 1 : zipWith (+) fibonacci (drop 1 fibonacci)
