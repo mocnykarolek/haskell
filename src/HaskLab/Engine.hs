@@ -1,6 +1,13 @@
-module HaskLab.Engine (isEven, divisors, properDivisors, aliquotSum, classifyNumber, primes, isPrime,primeFactors,toDigitsBase,isPalindromeBase,fibonacci   ) where
+module HaskLab.Engine (NumberClass(..),isEven, divisors, properDivisors, aliquotSum, classifyNumber, primes, isPrime,primeFactors,toDigitsBase,isPalindromeBase,fibonacci   ) where
 
+import HaskLab.Audit (Audit(..),Reportable(..))
 data NumberClass = Deficient | Perfect | Abundant deriving (Show, Eq)
+data NumberProfile = NumberProfile{
+    value :: Integer,
+    klasa :: NumberClass,
+    primeFac :: [(Integer, Int)],
+    isPalindrome10 :: Bool,
+    isPalindrome2 :: Bool } deriving (Show, Eq)
 
 isEven :: Integer -> String
 isEven n =
@@ -87,5 +94,27 @@ isPalindromeBase :: Integer -> Integer -> Bool
 isPalindromeBase b n = let ds = toDigitsBase b n in ds == reverse ds
 
 
-fibonacci :: [Integer]
+fibonacci :: [Integer]                                                                                                                                                                                                                                                                                      
 fibonacci = 1 : 1 : zipWith (+) fibonacci (drop 1 fibonacci)
+
+
+instance Reportable NumberProfile where
+    toReport p = wynikR ++ klasaR ++ czynnikiR ++ palindromy
+        where
+            wynikR = "Wynik: " ++  show (value p)
+            klasaR = " | Klasa: " ++ show (klasa p )
+            czynnikiR = " | Czynniki: " ++ show (primeFac p )
+            palindromyString :: NumberProfile -> String
+            palindromyString p' =
+                let p10 = if isPalindrome10 p'
+                        then "Tak"
+                        else "Nie"
+                    p2 = if isPalindrome2 p'
+                        then "Tak"
+                        else "Nie"
+                in p10 ++ "/" ++ p2
+
+            palindromy = " | Palindrom(10/2): " ++ palindromyString p
+
+
+        
