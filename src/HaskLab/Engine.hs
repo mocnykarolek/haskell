@@ -1,6 +1,6 @@
-module HaskLab.Engine (NumberClass(..),isEven, divisors, properDivisors, aliquotSum, classifyNumber, primes, isPrime,primeFactors,toDigitsBase,isPalindromeBase,fibonacci   ) where
+module HaskLab.Engine (NumberClass(..),isEven, divisors, properDivisors, aliquotSum, classifyNumber, primes, isPrime,primeFactors,toDigitsBase,isPalindromeBase,fibonacci ,analyzeNumber  ) where
 
-import HaskLab.Audit (Audit(..),Reportable(..))
+import HaskLab.Audit (Audit(..),Reportable(..), tellAudit)
 data NumberClass = Deficient | Perfect | Abundant deriving (Show, Eq)
 data NumberProfile = NumberProfile{
     value :: Integer,
@@ -115,6 +115,14 @@ instance Reportable NumberProfile where
                 in p10 ++ "/" ++ p2
 
             palindromy = " | Palindrom(10/2): " ++ palindromyString p
+
+analyzeNumber :: Integer -> Audit NumberProfile
+analyzeNumber val = do
+    let suma = aliquotSum val
+    tellAudit ("Klasyfikacja dzielnikowa: " ++ (show (classifyNumber val)) ++ " (s(" ++ (show val) ++ ") = " ++ (show suma) ++ ")")
+    let faktoryzacja = primeFactors val 
+    tellAudit ("Faktoryzacja: " ++ show faktoryzacja)
+    return (NumberProfile { value = val, klasa = (classifyNumber val), primeFac = faktoryzacja, isPalindrome10 = (isPalindromeBase 10 val), isPalindrome2 = (isPalindromeBase 2 val) })
 
 
         
