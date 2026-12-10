@@ -1,6 +1,25 @@
-module HaskLab.Engine (NumberProfile(..),NumberClass(..), divisors, properDivisors, aliquotSum, classifyNumber, primes, isPrime,primeFactors,toDigitsBase,isPalindromeBase,fibonacci ,analyzeNumber ,isWeird,isSumOf2Abundant,biggestNotSumOf2Abundant ) where
+module HaskLab.Engine
+    ( NumberProfile(..)
+    , NumberClass(..)
+    , NonAbundantResult(..)
+    , divisors
+    , properDivisors
+    , aliquotSum
+    , classifyNumber
+    , primes
+    , isPrime
+    , primeFactors
+    , toDigitsBase
+    , isPalindromeBase
+    , fibonacci
+    , analyzeNumber
+    , isWeird
+    , isSumOf2Abundant
+    , biggestNotSumOf2Abundant
+    , analyzeNonAbundant
+    ) where
 
-import HaskLab.Audit (Audit(..),Reportable(..), tellAudit)
+import HaskLab.Audit (Audit, Reportable(..), evalAudit, tellAudit)
 data NumberClass = Deficient | Perfect | Abundant deriving (Show, Eq)
 data NumberProfile = NumberProfile{
     value :: Integer,
@@ -12,7 +31,13 @@ data NumberProfile = NumberProfile{
 
 
 divisors :: Integer -> [Integer]
-divisors input = filter ( \x -> input `mod` x == 0 ) [1 .. input]
+divisors n
+    | n <= 0    = []
+    | otherwise = small ++ reverse large
+  where
+    roots = filter (\d -> n `mod` d == 0) (takeWhile (\d -> d * d <= n) [1 ..])
+    small = roots
+    large = [n `div` d | d <- roots, d * d /= n]
 
 properDivisors :: Integer -> [Integer]
 properDivisors input = filter (\x -> x /= input) (divisors input)
@@ -31,15 +56,14 @@ classifyNumber input
         
     
 
--- Wydajny, nieskończony strumień liczb pierwszych w czystym Prelude
 primes :: [Integer]
 primes = 2 : 3 : filter isPrimeByStream [5, 7 ..]
   where
     isPrimeByStream n =
         all (\p -> n `mod` p /= 0) (takeWhile (\p -> p * p <= n) primes)
 
--- Przykład: pierwsze 10 liczb pierwszych
--- take 10 primes ==> [2,3,5,7,11,13,17,19,23,29]
+-- np.: pierwsze 10 liczb pierwszych
+-- take 10 primes -> [2,3,5,7,11,13,17,19,23,29]
 
 
 isPrime :: Integer -> Bool
@@ -55,7 +79,7 @@ isPrime n
         | otherwise                              = go (d + 6)
 
 
--- Rozkład liczby n na listę par (czynnik pierwszy, wykładnik)
+-- rozkład liczby n na liste par (czynnik pierwszy, wykładnik)
 primeFactors :: Integer -> [(Integer, Int)]
 primeFactors n
     | n < 2     = []
@@ -84,7 +108,7 @@ toDigitsBase b n
     go 0 = []
     go m = let (q, r) = m `divMod` b in r : go q
 
--- Czy liczba jest palindromem w systemie o podstawie b?
+-- czy palindrom w systemie o podstawie b?
 isPalindromeBase :: Integer -> Integer -> Bool
 isPalindromeBase b n = let ds = toDigitsBase b n in ds == reverse ds
 
@@ -125,7 +149,7 @@ isAbundant :: Integer -> Bool
 isAbundant n = n > 0 && aliquotSum n > n
 
 
--- Czy z malejącej listy liczb można wybrać podzbiór o sumie 'target'?
+-- czy z malejącej listy liczb można wybrać podzbiór o sumie target
 canSumTo :: Integer -> [Integer] -> Bool
 canSumTo target xs = go target xs (sum xs)
   where
@@ -145,22 +169,71 @@ isSemiperfect n
     excess = sum divs - n
 
 isWeird :: Integer -> Bool
-isWeird n = aliquotSum n > n && not (isSemiperfect n)
+isWeird n = isAbundant n && not (isSemiperfect n)
 
 -- take 5 (filter isWeird [1..]) ==> [70, 836, 4030, 5830, 7192]
 
 isSumOf2Abundant :: Integer -> Bool
-isSumOf2Abundant n = any (\x -> isAbundant x && isAbundant (n-x)) lista
-    where    
-        lista = [ 1.. (n `div` 2) ]
+isSumOf2Abundant n = any (\x -> isAbundant x && isAbundant (n - x)) lista
+  where
+    lista = [12 .. n `div` 2]
 
+data NonAbundantResult = NonAbundantResult
+    { naLimit         :: Integer
+    , naAbundantCount :: Int
+    , naLargest       :: Maybe Integer
+    } deriving (Show, Eq)
+
+instance Reportable NonAbundantResult where
+    toReport res = case naLargest res of
+        Just val ->
+            "Wynik: " ++ show val
+                ++ " (limit: " ++ show (naLimit res)
+                ++ ", liczb obfitych <= limit: " ++ show (naAbundantCount res) ++ ")"
+        Nothing ->
+            "Wynik: brak (limit: " ++ show (naLimit res) ++ ")"
+
+hasTwoSum :: Integer -> [Integer] -> [Integer] -> Bool
+hasTwoSum target = go
+  where
+    go (a:as) (b:bs)
+        | a > b       = False
+        | s == target = True
+        | s < target  = go as (b:bs)
+        | otherwise   = go (a:as) bs
+      where
+        s = a + b
+    go _ _ = False
+
+findFirstNonSum :: [Integer] -> [Integer] -> [Integer] -> Maybe Integer
+findFirstNonSum [] _ _ = Nothing
+findFirstNonSum (x:xs) abAsc abDesc
+    | hasTwoSum x abAsc trimmedDesc = findFirstNonSum xs abAsc trimmedDesc
+    | otherwise                     = Just x
+  where
+    trimmedDesc = dropWhile (> x - 12) abDesc
+
+analyzeNonAbundant :: Integer -> Audit NonAbundantResult
+analyzeNonAbundant n = do
+    tellAudit ("Szukanie najwiekszej liczby <= " ++ show n ++ " niebedacej suma dwoch liczb obfitych")
+    let abundants = filter isAbundant [12 .. n]
+        abCount   = length abundants
+    tellAudit ("Wyznaczono " ++ show abCount ++ " liczb obfitych w przedziale [1.." ++ show n ++ "]")
+    let revAbundants = reverse abundants
+        candidates   = [n, n - 1 .. 1]
+        found        = findFirstNonSum candidates abundants revAbundants
+    case found of
+        Just val ->
+            tellAudit ("Znaleziono wynik: " ++ show val
+                ++ " (sprawdzono " ++ show (n - val + 1)
+                ++ " kandydatow od " ++ show n ++ " w dol)")
+        Nothing ->
+            tellAudit ("Nie znaleziono zadnej liczby w przedziale [1.." ++ show n ++ "]")
+    return NonAbundantResult
+        { naLimit         = n
+        , naAbundantCount = abCount
+        , naLargest       = found
+        }
 
 biggestNotSumOf2Abundant :: Integer -> Maybe Integer
-biggestNotSumOf2Abundant n = 
-    case wynik of 
-        [] -> Nothing
-        (x:_) -> Just x
-
-    where
-        lista = [n, (n-1) .. 1]
-        wynik = filter  (\x -> not ( isSumOf2Abundant x ) ) lista
+biggestNotSumOf2Abundant = naLargest . evalAudit . analyzeNonAbundant
