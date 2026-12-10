@@ -1,6 +1,5 @@
 module Main (main) where
 
-import Control.Monad (when)
 import System.IO (hFlush, isEOF, stdout)
 import HaskLab.Audit (Audit, Reportable(..), runAudit)
 import HaskLab.Engine (analyzeNonAbundant, analyzeNumber)
@@ -50,8 +49,9 @@ handleCommand traceOn (Right (NonAbundant n)) = do
 printAudited :: Reportable a => Bool -> Audit a -> IO ()
 printAudited traceOn audited = do
     let (result, logs) = runAudit audited
-    when traceOn $
-        mapM_ (\entry -> putStrLn ("[AUDIT] " ++ entry)) logs
+    if traceOn
+        then mapM_ (\entry -> putStrLn ("[AUDIT] " ++ entry)) logs
+        else return ()
     putStrLn (toReport result)
 
 helpText :: String

@@ -1,32 +1,20 @@
 module HaskLab.Query ( StreamKind(..), StreamSource(..), Predicate(..), FilterExpr(..), Aggregation(..), Query(..)
-    , QueryResult(..), Command(..), CommandResult(..), parseCommand, parseRpn
-    , compileFilter, evalQuery, evalCommand) where
+    , QueryResult(..), Command(..), parseCommand, parseRpn
+    , compileFilter, evalQuery) where
 
 import qualified Data.List as L
 import Text.Read (readMaybe)
-import HaskLab.Engine
-    ( NonAbundantResult
-    , NumberProfile
-    , analyzeNonAbundant
-    , analyzeNumber
-    , fibonacci
-    , isPalindromeBase
-    , isPrime
-    , isSumOf2Abundant
-    , isWeird
-    , primes
-    )
+import HaskLab.Engine (fibonacci, isPalindromeBase, isPrime, isSumOf2Abundant, isWeird, primes)
 import HaskLab.Audit (Audit, Reportable(..), tellAudit)
-    
 
-data StreamKind = Primes | Fibonacci | Naturals deriving (Show, Eq)
+data StreamKind = KPrimes | KFib | KNat deriving (Show, Eq)
 
 data StreamSource
     = StreamTake Int StreamKind
     | StreamUpto Integer StreamKind
     deriving (Show, Eq)
 
-data Predicate = IsPrime | IsPalindrome Integer | IsMod Integer Integer | IsWeird | IsAbundant2 deriving (Show, Eq)
+data Predicate = PIsPrime | PIsPalindrome Integer | PModEq Integer Integer | PWeird | PAbundant2 deriving (Show, Eq)
 
 data FilterExpr = AlwaysTrue
     | Pred Predicate
@@ -56,25 +44,12 @@ data Command
     | EmptyCommand
     deriving (Show, Eq)
 
-data CommandResult
-    = QueryOutput QueryResult
-    | ProfileOutput NumberProfile
-    | NonAbundantOutput NonAbundantResult
-    | InfoOutput String
-    deriving (Show, Eq)
-
 instance Reportable QueryResult where
     toReport (ResList values)  = "Wynik: " ++ show values
     toReport (ResCount count)  = "Wynik: " ++ show count
     toReport (ResSum total)    = "Wynik: " ++ show total
     toReport (ResMax (Just m)) = "Wynik: " ++ show m
     toReport (ResMax Nothing)  = "Wynik: brak (pusty zbior wynikowy)"
-
-instance Reportable CommandResult where
-    toReport (QueryOutput res)       = toReport res
-    toReport (ProfileOutput prof)    = toReport prof
-    toReport (NonAbundantOutput res) = toReport res
-    toReport (InfoOutput msg)        = msg
 
 parseInteger :: String -> Either String Integer
 parseInteger text =
@@ -83,9 +58,9 @@ parseInteger text =
         Nothing -> Left ("Niepoprawna liczba: " ++ text)
 
 parseStream :: String -> Either String StreamKind
-parseStream "primes" = Right Primes
-parseStream "fib"    = Right Fibonacci
-parseStream "nat"    = Right Naturals
+parseStream "primes" = Right KPrimes
+parseStream "fib"    = Right KFib
+parseStream "nat"    = Right KNat
 parseStream name     = Left ("Nieznany strumien: " ++ name)
 
 parseAggregation :: String -> Either String Aggregation
@@ -114,26 +89,26 @@ parseSource _ = Left "Oczekiwano: take <k> <strumien> albo upto <limit> <strumie
 
 parseRpn :: [String] -> [FilterExpr] -> Either String FilterExpr
 parseRpn [] [result] = Right result
-parseRpn [] _ = Left "ONP musi zostawic dokladnie jedno wyrazenie."
+parseRpn [] _ = Left "Niepoprawne wyrazenie ONP (na stosie musi zostac dokladnie jedno wyrazenie)."
 
 parseRpn ("NOT" : tokens) (a : stack) = parseRpn tokens (Not a : stack)
-parseRpn ("NOT" : _) _ = Left "NOT wymaga jednego argumentu."
+parseRpn ("NOT" : _) _ = Left "Niepoprawne wyrazenie ONP (za malo argumentow dla operatora NOT)."
 
 parseRpn ("AND" : tokens) (right : left : stack) = parseRpn tokens (And left right : stack)
-parseRpn ("AND" : _) _ = Left "AND wymaga dwoch argumentow."
+parseRpn ("AND" : _) _ = Left "Niepoprawne wyrazenie ONP (za malo argumentow dla operatora AND)."
 
 parseRpn ("OR" : tokens) (right : left : stack) = parseRpn tokens (Or left right : stack)
-parseRpn ("OR" : _) _ = Left "OR wymaga dwoch argumentow."
+parseRpn ("OR" : _) _ = Left "Niepoprawne wyrazenie ONP (za malo argumentow dla operatora OR)."
 
-parseRpn ("prime" : tokens) stack = parseRpn tokens (Pred IsPrime : stack)
-parseRpn ("weird" : tokens) stack = parseRpn tokens (Pred IsWeird : stack)
-parseRpn ("abundant2" : tokens) stack = parseRpn tokens (Pred IsAbundant2 : stack)
+parseRpn ("prime" : tokens) stack = parseRpn tokens (Pred PIsPrime : stack)
+parseRpn ("weird" : tokens) stack = parseRpn tokens (Pred PWeird : stack)
+parseRpn ("abundant2" : tokens) stack = parseRpn tokens (Pred PAbundant2 : stack)
 
 parseRpn ("palindrome" : baseText : tokens) stack = do
     base <- parseInteger baseText
     if base < 2
         then Left "Podstawa musi byc co najmniej 2."
-        else parseRpn tokens (Pred (IsPalindrome base) : stack)
+        else parseRpn tokens (Pred (PIsPalindrome base) : stack)
 parseRpn ("palindrome" : _) _ = Left "Uzycie: palindrome <podstawa>."
 
 parseRpn ("mod" : modulusText : remainderText : tokens) stack = do
@@ -141,7 +116,9 @@ parseRpn ("mod" : modulusText : remainderText : tokens) stack = do
     remainder <- parseInteger remainderText
     if modulus <= 0
         then Left "Modul musi byc dodatni."
-        else parseRpn tokens (Pred (IsMod modulus remainder) : stack)
+        else if remainder < 0 || remainder >= modulus
+            then Left "Reszta musi spelniac 0 <= r < m."
+            else parseRpn tokens (Pred (PModEq modulus remainder) : stack)
 parseRpn ("mod" : _) _ = Left "Uzycie: mod <dzielnik> <reszta>."
 
 parseRpn (token : _) _ = Left ("Nieznany token filtra: " ++ token)
@@ -178,11 +155,11 @@ parseCommand input =
             n <- parseInteger nText
             if n < 1
                 then Left "Argument polecenia nonabundant musi byc liczba calkowita >= 1."
-                else if n > 50000
-                    then Left "Limit dla polecenia nonabundant wynosi 50000."
+                else if n > 10000
+                    then Left "Limit dla polecenia nonabundant wynosi 10000."
                     else Right (NonAbundant n)
         "nonabundant" : _ ->
-            Left "Uzycie: nonabundant <n> (gdzie 1 <= n <= 50000)."
+            Left "Uzycie: nonabundant <n> (gdzie 1 <= n <= 10000)."
         aggregationText : sourceTokens -> do
             aggregation <- parseAggregation aggregationText
             (source, filterTokens) <- parseSource sourceTokens
@@ -194,11 +171,11 @@ parseCommand input =
 
 compileFilter :: FilterExpr -> Integer -> Bool
 compileFilter AlwaysTrue = const True
-compileFilter (Pred IsPrime) = isPrime
-compileFilter (Pred (IsPalindrome base)) = isPalindromeBase base
-compileFilter (Pred (IsMod modulus remainder)) = \number -> number `mod` modulus == remainder
-compileFilter (Pred IsWeird) = isWeird
-compileFilter (Pred IsAbundant2) = isSumOf2Abundant
+compileFilter (Pred PIsPrime) = isPrime
+compileFilter (Pred (PIsPalindrome base)) = isPalindromeBase base
+compileFilter (Pred (PModEq modulus remainder)) = \number -> number `mod` modulus == remainder
+compileFilter (Pred PWeird) = isWeird
+compileFilter (Pred PAbundant2) = isSumOf2Abundant
 compileFilter (Not expr) = not . compileFilter expr
 compileFilter (And left right) =
     let fLeft  = compileFilter left
@@ -210,9 +187,9 @@ compileFilter (Or left right) =
     in \number -> fLeft number || fRight number
 
 streamValues :: StreamKind -> [Integer]
-streamValues Primes    = primes
-streamValues Fibonacci = fibonacci
-streamValues Naturals  = [1 ..]
+streamValues KPrimes    = primes
+streamValues KFib = fibonacci
+streamValues KNat  = [1 ..]
 
 aggregate :: Aggregation -> [Integer] -> QueryResult
 aggregate AggList values = ResList values
@@ -221,7 +198,9 @@ aggregate AggSum values = ResSum (L.foldl' (+) 0 values)
 aggregate AggMax values = ResMax (L.foldl' maxMaybe Nothing values)
   where
     maxMaybe Nothing number = Just number
-    maxMaybe (Just current) number = Just (max current number)
+    maxMaybe (Just current) number =
+        let biggest = max current number
+        in biggest `seq` Just biggest
 
 evalQuery :: Query -> Audit QueryResult
 evalQuery (Query aggregation source filterExpr) = do
@@ -234,15 +213,5 @@ evalQuery (Query aggregation source filterExpr) = do
                     filter predicate (takeWhile (<= limit) (streamValues kind))
         result = aggregate aggregation values
     tellAudit ("Zrodlo: " ++ show source)
-    tellAudit ("Filtr: " ++ show filterExpr)
+    tellAudit ("Filtr ONP: " ++ show filterExpr)
     return result
-
-evalCommand :: Command -> Audit CommandResult
-evalCommand (RunQuery query) = QueryOutput <$> evalQuery query
-evalCommand (Analyze n)      = ProfileOutput <$> analyzeNumber n
-evalCommand (NonAbundant n)  = NonAbundantOutput <$> analyzeNonAbundant n
-evalCommand (SetTrace True)  = return (InfoOutput "[INFO] Sledzenie monady Audit: WLACZONE")
-evalCommand (SetTrace False) = return (InfoOutput "[INFO] Sledzenie monady Audit: WYLACZONE")
-evalCommand ShowHelp         = return (InfoOutput "[INFO] Uzyj :help w REPL.")
-evalCommand Quit             = return (InfoOutput "[INFO] Do widzenia.")
-evalCommand EmptyCommand     = return (InfoOutput "")
