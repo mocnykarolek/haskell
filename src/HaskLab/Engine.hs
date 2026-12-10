@@ -1,4 +1,4 @@
-module HaskLab.Engine (NumberClass(..),isEven, divisors, properDivisors, aliquotSum, classifyNumber, primes, isPrime,primeFactors,toDigitsBase,isPalindromeBase,fibonacci ,analyzeNumber  ) where
+module HaskLab.Engine (NumberProfile(..),NumberClass(..), divisors, properDivisors, aliquotSum, classifyNumber, primes, isPrime,primeFactors,toDigitsBase,isPalindromeBase,fibonacci ,analyzeNumber ,isWeird,isSumOf2Abundant,biggestNotSumOf2Abundant ) where
 
 import HaskLab.Audit (Audit(..),Reportable(..), tellAudit)
 data NumberClass = Deficient | Perfect | Abundant deriving (Show, Eq)
@@ -9,11 +9,6 @@ data NumberProfile = NumberProfile{
     isPalindrome10 :: Bool,
     isPalindrome2 :: Bool } deriving (Show, Eq)
 
-isEven :: Integer -> String
-isEven n =
-    if n `mod` 2 == 1
-        then "nieparzysta"
-        else "parzysta"
 
 
 divisors :: Integer -> [Integer]
@@ -126,3 +121,46 @@ analyzeNumber val = do
 
 
         
+isAbundant :: Integer -> Bool
+isAbundant n = n > 0 && aliquotSum n > n
+
+
+-- Czy z malejącej listy liczb można wybrać podzbiór o sumie 'target'?
+canSumTo :: Integer -> [Integer] -> Bool
+canSumTo target xs = go target xs (sum xs)
+  where
+    go 0 _ _ = True
+    go _ [] _ = False
+    go t (d:ds) remSum
+        | t < 0 || t > remSum = False
+        | otherwise           = go (t - d) ds (remSum - d) || go t ds (remSum - d)
+
+isSemiperfect :: Integer -> Bool
+isSemiperfect n
+    | excess < 0  = False
+    | excess == 0 = True
+    | otherwise   = canSumTo excess (reverse (filter (<= excess) divs))
+  where
+    divs   = properDivisors n
+    excess = sum divs - n
+
+isWeird :: Integer -> Bool
+isWeird n = aliquotSum n > n && not (isSemiperfect n)
+
+-- take 5 (filter isWeird [1..]) ==> [70, 836, 4030, 5830, 7192]
+
+isSumOf2Abundant :: Integer -> Bool
+isSumOf2Abundant n = any (\x -> isAbundant x && isAbundant (n-x)) lista
+    where    
+        lista = [ 1.. (n `div` 2) ]
+
+
+biggestNotSumOf2Abundant :: Integer -> Maybe Integer
+biggestNotSumOf2Abundant n = 
+    case wynik of 
+        [] -> Nothing
+        (x:_) -> Just x
+
+    where
+        lista = [n, (n-1) .. 1]
+        wynik = filter  (\x -> not ( isSumOf2Abundant x ) ) lista

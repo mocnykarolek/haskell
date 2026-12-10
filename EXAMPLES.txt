@@ -1,0 +1,8 @@
+:trace on
+analyze 284
+list take 5 primes palindrome 10 mod 4 1 AND
+count upto 1000 nat prime NOT mod 3 0 AND palindrome 10 OR
+list take 5 primes palindrome 10 AND
+nonabundant 1000
+list take 2 nat weird
+:quit
