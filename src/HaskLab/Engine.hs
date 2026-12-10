@@ -92,7 +92,6 @@ isPalindromeBase b n = let ds = toDigitsBase b n in ds == reverse ds
 fibonacci :: [Integer]                                                                                                                                                                                                                                                                                      
 fibonacci = 1 : 1 : zipWith (+) fibonacci (drop 1 fibonacci)
 
-
 instance Reportable NumberProfile where
     toReport p = wynikR ++ klasaR ++ czynnikiR ++ palindromy
         where

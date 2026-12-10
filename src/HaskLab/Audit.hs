@@ -2,9 +2,7 @@ module HaskLab.Audit (Audit(..),Reportable(..),runAudit, evalAudit, tellAudit) w
 
 data Audit a = Audit [String] a deriving (Show, Eq)
 
--- tellAudit :: String -> Audit ()
--- runAudit :: Audit a -> (a, [String])
--- evalAudit :: Audit a -> a.
+
 
 runAudit :: Audit a -> (a, [String])
 runAudit (Audit string a) = (a, string)
