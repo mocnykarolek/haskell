@@ -4,6 +4,9 @@ module HaskLab.Query ( StreamKind(..), StreamSource(..), Predicate(..), FilterEx
 
 import qualified Data.List as L
 import Text.Read (readMaybe)
+import HaskLab.Engine( primes, isPrime, isPalindromeBase, fibonacci, isWeird, isSumOf2Abundant)
+import HaskLab.Audit( Audit, Reportable(..) , tellAudit)
+    
 
 data StreamKind = Primes | Fibonacci | Naturals deriving (Show, Eq)
 
@@ -59,7 +62,6 @@ parseSource :: [String] -> Either String (StreamSource, [String])
 parseSource ("take" : countText : streamText : rest) = do
     count <- parseInteger countText
     stream <- parseStream streamText
-    Right (StreamTake (fromInteger count) stream, rest)
     if count < 0
         then Left "Liczba take nie może być ujemna."
         else if count > toInteger (maxBound :: Int)
@@ -166,23 +168,6 @@ evalQuery (Query aggregation source filterExpr) = do
     tellAudit ("Źródło: " ++ show source)
     tellAudit ("Filtr: " ++ show filterExpr)
     return result
-
-isWeird :: Integer -> Bool
-isWeird number = classifyNumber number == Abundant && not (canSumTo number (properDivisors number))
-
-canSumTo :: Integer -> [Integer] -> Bool
-canSumTo target values = target `elem` reachableSums values
-  where
-    reachableSums [] = [0]
-    reachableSums (x : xs) =
-        let previous = reachableSums xs
-        in previous ++ map (+ x) previous
-
-isAbundant2 :: Integer -> Bool
-isAbundant2 number = any isPair [1 .. number `div` 2]
-  where
-    isPair a =
-        classifyNumber a == Abundant && classifyNumber (number - a) == Abundant
 
 evalCommand :: Command -> Audit CommandResult
 evalCommand (RunQuery query) = do
